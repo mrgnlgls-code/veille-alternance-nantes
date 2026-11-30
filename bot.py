@@ -57,7 +57,7 @@ for _, row in df_final.iterrows():
         f"  Extrait : {str(row['description'])[:650]}...\n\n"
     )
 
-# 3. Tri intelligent basé sur ton CV via Gemini
+# 3. Tri intelligent avec bascule automatique en cas de pic de trafic (503)
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
 prompt = f"""Tu es un recruteur expert spécialisé dans les métiers créatifs et digitaux.
@@ -88,12 +88,24 @@ Si aucune offre ne correspond vraiment, réponds exactement : AUCUNE_OFFRE.
 Offres brutes à analyser :
 {offres_texte}"""
 
-response = client.models.generate_content(
-    model="gemini-3.8-flash",
-    contents=prompt,
-)
+modeles = ["gemini-3.8-flash", "gemini-3.8-flash-lite"]
+resultat = None
 
-resultat = response.text.strip()
+for modele in modeles:
+    try:
+        print(f"Tentative avec {modele}...")
+        response = client.models.generate_content(
+            model=modele,
+            contents=prompt,
+        )
+        resultat = response.text.strip()
+        break
+    except Exception as e:
+        print(f"Échec sur {modele} : {e}")
+        time.sleep(3)
+
+if not resultat:
+    raise RuntimeError("Tous les modèles Gemini sont temporairement saturés.")
 
 if "AUCUNE_OFFRE" in resultat:
     print("Aucune offre pertinente après filtrage IA.")
