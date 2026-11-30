@@ -57,7 +57,7 @@ for _, row in df_final.iterrows():
         f"  Extrait : {str(row['description'])[:650]}...\n\n"
     )
 
-# 3. Tri intelligent avec bascule automatique en cas de pic de trafic (503)
+# 3. Tri intelligent avec découverte automatique des modèles disponibles et retries
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
 prompt = f"""Tu es un recruteur expert spécialisé dans les métiers créatifs et digitaux.
@@ -88,24 +88,42 @@ Si aucune offre ne correspond vraiment, réponds exactement : AUCUNE_OFFRE.
 Offres brutes à analyser :
 {offres_texte}"""
 
-modeles = ["gemini-3.8-flash", "gemini-3.8-flash-lite"]
+# Récupération automatique de tous les modèles Flash/Pro actifs sur ta clé API
+modeles_dispos = []
+try:
+    for m in client.models.list():
+        nom = m.name.replace("models/", "")
+        if "gemini" in nom and ("flash" in nom or "pro" in nom) and "image" not in nom and "audio" not in nom:
+            modeles_dispos.append(nom)
+except Exception as e:
+    print(f"Impossible de lister les modèles : {e}")
+
+if not modeles_dispos:
+    modeles_dispos = ["gemini-3.8-flash"]
+
 resultat = None
 
-for modele in modeles:
-    try:
-        print(f"Tentative avec {modele}...")
-        response = client.models.generate_content(
-            model=modele,
-            contents=prompt,
-        )
-        resultat = response.text.strip()
+for modele in modeles_dispos:
+    for tentative in range(1, 4): # Jusqu'à 3 essais par modèle si 503
+        try:
+            print(f"Tentative {tentative} avec {modele}...")
+            response = client.models.generate_content(
+                model=modele,
+                contents=prompt,
+            )
+            resultat = response.text.strip()
+            break
+        except Exception as e:
+            print(f"Échec sur {modele} (essai {tentative}) : {e}")
+            if "503" in str(e) or "UNAVAILABLE" in str(e):
+                time.sleep(15 * tentative) # Attend 15s puis 30s avant de réessayer
+            else:
+                break # Passe directement au modèle suivant si ce n'est pas une erreur 503
+    if resultat:
         break
-    except Exception as e:
-        print(f"Échec sur {modele} : {e}")
-        time.sleep(3)
 
 if not resultat:
-    raise RuntimeError("Tous les modèles Gemini sont temporairement saturés.")
+    raise RuntimeError(f"Tous les modèles testés ont échoué : {modeles_dispos}")
 
 if "AUCUNE_OFFRE" in resultat:
     print("Aucune offre pertinente après filtrage IA.")
