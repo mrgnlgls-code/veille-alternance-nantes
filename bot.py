@@ -26,17 +26,17 @@ for ville, label_ville in villes:
     for req in requetes:
         try:
             jobs = scrape_jobs(
-                site_name=["indeed", "linkedin"],
+                site_name=["indeed"],
                 search_term=req,
                 location=ville,
-                results_wanted=10,
-                hours_old=48, # Offres des dernières 48h pour ne rien rater
+                results_wanted=12,
+                hours_old=48,
                 country_indeed="France"
             )
             if not jobs.empty:
                 jobs["priorite_ville"] = label_ville
                 toutes_offres.append(jobs)
-            time.sleep(2) # Pause courte pour éviter le blocage LinkedIn/Indeed
+            time.sleep(1.5)
         except Exception as e:
             print(f"Erreur sur {ville} ({req}) : {e}")
 
@@ -89,7 +89,7 @@ Offres brutes à analyser :
 {offres_texte}"""
 
 response = client.models.generate_content(
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     contents=prompt,
 )
 
